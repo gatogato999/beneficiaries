@@ -5,11 +5,20 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'backup_reminder.dart';
+import 'duplicates.dart';
 import 'models.dart';
 import 'schema.dart';
 
 class ImportReport {
   int added = 0, merged = 0, separate = 0, skipped = 0, later = 0;
+}
+
+/// What is needed to undo a merge of duplicate records.
+class MergeUndo {
+  final Person keptBefore; // a deep copy of the kept record as it was
+  final List<Person> removed; // the records that were merged into it
+  final List<(Pending, Pending)> repointed; // pending conflicts moved to the kept record: (now, before)
+  MergeUndo(this.keptBefore, this.removed, this.repointed);
 }
 
 class Store extends ChangeNotifier {
@@ -72,6 +81,81 @@ class Store extends ChangeNotifier {
   Future<void> snoozeBackupReminder({DateTime? now}) {
     prefs['snoozeUntil'] = (now ?? _clock()).add(const Duration(days: kSnoozeDays)).millisecondsSinceEpoch;
     return _save();
+  }
+
+  // ---- duplicates ------------------------------------------------------------------------------
+  List<String> get dupIgnored => ((prefs['dupIgnored'] as List?) ?? const []).cast<String>();
+
+  /// "These are different people": the group is not offered again unless its members change.
+  Future<void> ignoreDuplicateGroup(String signature) {
+    final list = [...dupIgnored];
+    if (list.contains(signature)) return Future.value();
+    list.add(signature);
+    prefs['dupIgnored'] = list.length > 200 ? list.sublist(list.length - 200) : list;
+    return _save();
+  }
+
+  Future<void> unignoreDuplicateGroup(String signature) {
+    prefs['dupIgnored'] = [...dupIgnored]..remove(signature);
+    return _save();
+  }
+
+  /// Merges the records in [ids] into [keepId] (its id and name stay, the accounts are combined, the others are
+  /// removed). Pending import conflicts that pointed at a removed record now point at the kept one.
+  /// Returns what is needed to undo it, or null when there was nothing to merge.
+  Future<MergeUndo?> mergePeople(List<String> ids, {required String keepId}) async {
+    final keep = byId(keepId);
+    if (keep == null || !ids.contains(keepId)) return null;
+    final others = <Person>[];
+    for (final id in ids) {
+      final p = id == keepId ? null : byId(id);
+      if (p != null) others.add(p);
+    }
+    if (others.isEmpty) return null;
+
+    final before = keep.copyWith(accounts: [for (final a in keep.accounts) Account(a.bankId, a.number)]);
+    final merged = mergedPerson(keep, others);
+    final removedIds = {for (final o in others) o.id};
+    people.removeWhere((p) => removedIds.contains(p.id));
+    keep.accounts = merged.accounts;
+    keep.pinned = merged.pinned;
+    keep.useCount = merged.useCount;
+    keep.lastUsed = merged.lastUsed;
+
+    final repointed = <(Pending, Pending)>[];
+    for (var i = 0; i < pending.length; i++) {
+      final old = pending[i];
+      if (removedIds.contains(old.localId)) {
+        final now = Pending(old.incoming, keepId);
+        pending[i] = now;
+        repointed.add((now, old));
+      }
+    }
+    _markDirty();
+    await _save();
+    return MergeUndo(before, others, repointed);
+  }
+
+  Future<void> undoMerge(MergeUndo u) async {
+    final keep = byId(u.keptBefore.id);
+    if (keep == null) {
+      people.add(u.keptBefore);
+    } else {
+      keep.name = u.keptBefore.name;
+      keep.accounts = u.keptBefore.accounts;
+      keep.pinned = u.keptBefore.pinned;
+      keep.useCount = u.keptBefore.useCount;
+      keep.lastUsed = u.keptBefore.lastUsed;
+    }
+    for (final p in u.removed) {
+      if (byId(p.id) == null) people.add(p);
+    }
+    for (final (now, old) in u.repointed) {
+      final i = pending.indexOf(now);
+      if (i >= 0) pending[i] = old;
+    }
+    _markDirty();
+    await _save();
   }
 
   String? get lastBank => prefs['lastBank'] as String?;

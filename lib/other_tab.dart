@@ -6,6 +6,8 @@ import 'flows.dart';
 import 'models.dart';
 import 'about_page.dart';
 import 'backup_reminder.dart';
+import 'duplicates.dart';
+import 'duplicates_page.dart';
 import 'native_files.dart';
 
 class OtherTab extends StatelessWidget {
@@ -120,6 +122,16 @@ class OtherTab extends StatelessWidget {
                 onTap: () => Navigator.push(
                     context, MaterialPageRoute(builder: (_) => const PendingPage())),
               ),
+              Builder(builder: (context) {
+                final n = findDuplicates(store.people, ignored: store.dupIgnored.toSet()).length;
+                return ListTile(
+                  leading: const Icon(Icons.content_copy_outlined),
+                  title: const Text('البحث عن سجلات مكررة'),
+                  subtitle: Text(n == 0 ? 'لا يوجد' : '$n مجموعة محتملة'),
+                  onTap: () => Navigator.push(
+                      context, MaterialPageRoute(builder: (_) => const DuplicatesPage())),
+                );
+              }),
             ]),
           ),
           Card(
