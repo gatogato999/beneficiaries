@@ -43,7 +43,7 @@ void main() {
     expect(File('${dir.path}/data.json.premigrate.bak').readAsStringSync(), original);
     await s.setLastBank('okash');
     final saved = readData(dir);
-    expect(saved['version'], 2);
+    expect(saved['version'], kSchemaVersion);
     expect((saved['prefs'] as Map)['lastBank'], 'okash');
     expect((saved['people'] as List).length, 1);
   });

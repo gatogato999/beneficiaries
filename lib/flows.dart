@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'banks.dart';
+import 'custom_banks.dart';
 import 'common.dart';
 import 'models.dart';
 import 'native_files.dart';
@@ -26,7 +27,7 @@ Future<void> sharePeople(List<Person> ps, {bool all = false}) async {
   final stamp =
       DateTime.now().toIso8601String().substring(0, 16).replaceAll(RegExp(r'[-:T]'), '');
   final f = File('${dir.path}/sijil_$stamp.sijil');
-  await f.writeAsString(Store.exportJson(ps), flush: true);
+  await f.writeAsString(store.exportFor(ps), flush: true);
   final result = await SharePlus.instance.share(
     ShareParams(files: [XFile(f.path, mimeType: kMime)], subject: 'سجل المستفيدين'),
   );
@@ -82,14 +83,18 @@ Future<(Resolution, bool)> askConflict(Person inc, Person local) async {
 
 Future<void> runImport(String text) async {
   if (navKey.currentContext == null) return;
-  final incoming = Store.parseExport(text);
-  if (incoming == null) {
+  final parsed = Store.parseExportFull(text);
+  if (parsed == null) {
     toast(navKey.currentContext!, 'هذا ليس ملف سجل المستفيدين');
     return;
   }
   ImportReport r;
+  BankImportPlan banksPlan;
   try {
-    r = await store.importPeople(incoming, askConflict);
+    // custom banks first, so the imported accounts can point at them (or at the id chosen for them here)
+    banksPlan = await store.importCustomBanks(parsed.customBanks);
+    applyBankRemap(parsed.people, banksPlan.remap);
+    r = await store.importPeople(parsed.people, askConflict);
   } catch (_) {
     if (navKey.currentContext != null) {
       toast(navKey.currentContext!, 'تعذّر الاستيراد، حاول مرة أخرى');
@@ -97,12 +102,15 @@ Future<void> runImport(String text) async {
     return;
   }
   if (navKey.currentContext == null) return;
+  final bankNote = banksPlan.toAdd.isEmpty
+      ? ''
+      : '\nبنوك مخصصة جديدة: ${banksPlan.toAdd.length} (غير مؤكدة، راجع صيغتها قبل الاستخدام)';
   await showDialog<void>(
     context: navKey.currentContext!,
     builder: (c) => AlertDialog(
       title: const Text('تم الاستيراد'),
       content: Text('أُضيف: ${r.added}\nدُمج: ${r.merged}\nحُفظ منفصلاً: ${r.separate}\n'
-          'تم تخطيه: ${r.skipped}\nمعلّق: ${r.later}'),
+          'تم تخطيه: ${r.skipped}\nمعلّق: ${r.later}$bankNote'),
       actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('حسناً'))],
     ),
   );
@@ -112,7 +120,7 @@ Future<void> saveToDevice(List<Person> ps, {bool all = false}) async {
   if (ps.isEmpty) return;
   final stamp =
       DateTime.now().toIso8601String().substring(0, 16).replaceAll(RegExp(r'[-:T]'), '');
-  final ok = await NativeFiles.saveText('sijil_$stamp.sijil', Store.exportJson(ps));
+  final ok = await NativeFiles.saveText('sijil_$stamp.sijil', store.exportFor(ps));
   if (ok && all) await store.markExported();
   final c = navKey.currentContext;
   if (c != null && c.mounted) toast(c, ok ? 'تم حفظ الملف' : 'لم يتم الحفظ');

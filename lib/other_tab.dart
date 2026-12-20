@@ -7,6 +7,7 @@ import 'models.dart';
 import 'about_page.dart';
 import 'backup_reminder.dart';
 import 'duplicates.dart';
+import 'custom_banks_page.dart';
 import 'duplicates_page.dart';
 import 'native_files.dart';
 
@@ -132,6 +133,12 @@ class OtherTab extends StatelessWidget {
                       context, MaterialPageRoute(builder: (_) => const DuplicatesPage())),
                 );
               }),
+              ListTile(
+                leading: const Icon(Icons.account_balance_outlined),
+                title: const Text('بنوك مخصصة'),
+                subtitle: Text(store.customBanks.isEmpty ? 'أضف بنكاً أو محفظة غير موجودة' : '${store.customBanks.length} بنك'),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomBanksPage())),
+              ),
             ]),
           ),
           Card(

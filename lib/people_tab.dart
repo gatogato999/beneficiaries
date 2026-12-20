@@ -140,7 +140,13 @@ class _PeopleTabState extends State<PeopleTab> {
           onPressed: bban == null
               ? null
               : () {
-                  copyText(context, bban, 'تم نسخ BBAN');
+                  copyText(
+                    context,
+                    bban,
+                    bank != null && bank.custom && !bank.verified
+                        ? 'تم نسخ BBAN (صيغة هذا البنك غير مؤكدة)'
+                        : 'تم نسخ BBAN',
+                  );
                   store.recordUse(p.id);
                 },
           icon: const Icon(Icons.copy_all, size: 18),
@@ -264,7 +270,7 @@ class _PeopleTabState extends State<PeopleTab> {
                 final inUse = banksInUse(store.people);
                 return [
                   const PopupMenuItem(value: '', child: Text('كل البنوك')),
-                  for (final b in banks)
+                  for (final b in allBanks())
                     if (inUse.contains(b.id))
                       PopupMenuItem(
                         value: b.id,

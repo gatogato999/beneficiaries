@@ -26,7 +26,7 @@ None. The app does not send your records, usage data or device data to the devel
 ## 3. Actions you start yourself
 
 - **Copy** puts a number on the system clipboard. Other apps may be able to read the clipboard, depending on your Android version.
-- **Share / export** creates a file (.sijil) with the records you picked, as readable text, in temporary storage and opens Android's share sheet. The app you choose receives the file and handles it under its own policy. Anyone who has the file can read it.
+- **Share / export** creates a file (.sijil) with the records you picked (and the formats of any custom banks they use), as readable text, in temporary storage and opens Android's share sheet. The app you choose receives the file and handles it under its own policy. Anyone who has the file can read it.
 - **Save to device** writes the same kind of file to a place you choose.
 - **Import** reads the file you pick (or open with the app) and adds its records after you decide how duplicates are handled.
 - **Links** (privacy policy, terms, WhatsApp contact) open in your browser or WhatsApp, which have their own policies. If you contact the developer, he receives the details you send (for example your number or email) and uses them only to reply.
@@ -88,7 +88,7 @@ Mohamed Omer - mohammadseedahmed+dev@gmail.com
 ## 3. إجراءات تبدأها بنفسك
 
 - **النسخ** يضع الرقم في الحافظة، وقد تتمكن تطبيقات أخرى من قراءتها بحسب إصدار أندرويد لديك.
-- **المشاركة / التصدير** ينشئ ملفاً (.sijil) نصياً مقروءاً يحتوي السجلات التي اخترتها في مساحة مؤقتة، ثم يفتح قائمة المشاركة في أندرويد. التطبيق الذي تختاره يستلم الملف ويتعامل معه وفق سياسته، وأي شخص يملك الملف يستطيع قراءته.
+- **المشاركة / التصدير** ينشئ ملفاً (.sijil) نصياً مقروءاً يحتوي السجلات التي اخترتها (وصيغ البنوك المخصصة التي تستخدمها) في مساحة مؤقتة، ثم يفتح قائمة المشاركة في أندرويد. التطبيق الذي تختاره يستلم الملف ويتعامل معه وفق سياسته، وأي شخص يملك الملف يستطيع قراءته.
 - **الحفظ في الجهاز** يكتب ملفاً مماثلاً في المكان الذي تختاره.
 - **الاستيراد** يقرأ الملف الذي تختاره (أو تفتحه بالتطبيق) ويضيف سجلاته بعد أن تقرر كيف تُعالَج المكرّرات.
 - **الروابط** (سياسة الخصوصية والشروط وجهة التواصل عبر واتساب) تُفتح في المتصفح أو واتساب ولهما سياساتهما. وإذا راسلت المطوّر فسيستلم ما ترسله (مثل رقمك أو بريدك) ويستخدمه للرد فقط.

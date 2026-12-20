@@ -39,7 +39,11 @@ class _ConverterTabState extends State<ConverterTab> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: store, builder: (context, _) => _content(context));
+
+  Widget _content(BuildContext context) {
+    bank = bankById(bank.id) ?? banks.first; // a custom bank may have been edited or deleted
     final bban = bank.bban(ctrl.text);
     final tooLong = ctrl.text.isNotEmpty && bban == null && ctrl.text.replaceAll('0', '').isNotEmpty;
     final cs = Theme.of(context).colorScheme;
@@ -50,7 +54,7 @@ class _ConverterTabState extends State<ConverterTab> {
         label: const Text('البنك / المحفظة'),
         leadingIcon: BankBadge(bankId: bank.id, name: bank.name, size: 24),
         dropdownMenuEntries: [
-          for (final b in banks)
+          for (final b in allBanks())
             DropdownMenuEntry(
               value: b,
               label: b.label,
@@ -71,7 +75,7 @@ class _ConverterTabState extends State<ConverterTab> {
         decoration: InputDecoration(
           border: const OutlineInputBorder(),
           labelText: 'رقم الحساب',
-          helperText: 'عادةً 7 أرقام',
+          helperText: bank.custom ? 'حتى ${bank.width} أرقام' : 'عادةً 7 أرقام',
           suffixIcon: IconButton(
             tooltip: 'لصق من الحافظة',
             icon: const Icon(Icons.content_paste),
@@ -104,6 +108,19 @@ class _ConverterTabState extends State<ConverterTab> {
                 label: const Text('نسخ'),
               ),
             ]),
+          ),
+        ),
+      if (bank.custom)
+        Card(
+          color: bank.verified ? null : cs.errorContainer,
+          child: ListTile(
+            leading: Icon(Icons.warning_amber_outlined, color: bank.verified ? null : cs.onErrorContainer),
+            title: Text(
+              bank.verified
+                  ? 'بنك مخصص: الصيغة من إدخالك.'
+                  : 'بنك مخصص غير مؤكد: قارن النتيجة مع رقم BBAN حقيقي من البنك قبل الدفع.',
+              style: bank.verified ? null : TextStyle(color: cs.onErrorContainer),
+            ),
           ),
         ),
       const SizedBox(height: 8),

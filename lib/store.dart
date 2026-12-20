@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'backup_reminder.dart';
+import 'banks.dart';
+import 'custom_banks.dart';
 import 'duplicates.dart';
 import 'models.dart';
 import 'schema.dart';
@@ -21,12 +23,22 @@ class MergeUndo {
   MergeUndo(this.keptBefore, this.removed, this.repointed);
 }
 
+/// An export file after reading: the records and the custom banks they use.
+class ParsedExport {
+  final List<Person> people;
+  final List<CustomBankDef> customBanks;
+  ParsedExport(this.people, this.customBanks);
+}
+
 class Store extends ChangeNotifier {
   final List<Person> people = [];
   final List<Pending> pending = [];
 
   /// Small settings kept in data.json (for example the last bank chosen in the converter).
   final Map<String, dynamic> prefs = {};
+
+  /// Banks the user added (or imported). Their formats are registered in banks.dart for the whole app.
+  final List<CustomBankDef> customBanks = [];
 
   /// Increases on every change that listeners are told about (not on silent usage counting).
   int revision = 0;
@@ -81,6 +93,63 @@ class Store extends ChangeNotifier {
   Future<void> snoozeBackupReminder({DateTime? now}) {
     prefs['snoozeUntil'] = (now ?? _clock()).add(const Duration(days: kSnoozeDays)).millisecondsSinceEpoch;
     return _save();
+  }
+
+  // ---- custom banks ----------------------------------------------------------------------------
+  void _applyCustomBanks() => setCustomBanks([for (final d in customBanks) d.toBank()]);
+
+  /// How many saved accounts use this bank.
+  int accountsUsing(String bankId) =>
+      people.fold(0, (n, p) => n + p.accounts.where((a) => a.bankId == bankId).length);
+
+  /// Adds a custom bank, or replaces the one with the same id. Returns an error text, or null when it was saved.
+  Future<String?> saveCustomBank(CustomBankDef d) async {
+    final isNew = !customBanks.any((x) => x.id == d.id);
+    if (isNew && customBanks.length >= kMaxCustomBanks) return 'وصلت إلى الحد الأقصى للبنوك المخصصة';
+    if (banks.any((b) => b.id == d.id)) return 'معرّف غير صالح';
+    final error = validateCustomBank(
+      name: d.name,
+      prefix: d.prefix,
+      widthText: '${d.width}',
+      suffix: d.suffix,
+      ignoreId: d.id,
+      existing: allBanks(),
+    );
+    if (error != null) return error;
+    final i = customBanks.indexWhere((x) => x.id == d.id);
+    if (i >= 0) {
+      customBanks[i] = d;
+    } else {
+      customBanks.add(d);
+    }
+    _applyCustomBanks();
+    _markDirty();
+    await _save();
+    return null;
+  }
+
+  /// Deletes a custom bank that no saved account uses. Returns an error text, or null when it was deleted.
+  Future<String?> deleteCustomBank(String id) async {
+    final n = accountsUsing(id);
+    if (n > 0) return 'لا يمكن حذفه: ${accountsCountText(n)} تستخدمه';
+    customBanks.removeWhere((x) => x.id == id);
+    _applyCustomBanks();
+    _markDirty();
+    await _save();
+    return null;
+  }
+
+  /// Adds the custom banks of an import file as planned by [planBankImport]. Call [applyBankRemap] on the
+  /// imported records with the returned plan before importing them.
+  Future<BankImportPlan> importCustomBanks(List<CustomBankDef> incoming) async {
+    final plan = planBankImport(incoming, customBanks, newId: () => 'custom_${newId()}');
+    if (plan.toAdd.isNotEmpty) {
+      customBanks.addAll(plan.toAdd);
+      _applyCustomBanks();
+      _markDirty();
+      await _save();
+    }
+    return plan;
   }
 
   // ---- duplicates ------------------------------------------------------------------------------
@@ -188,14 +257,17 @@ class Store extends ChangeNotifier {
         final loadedPeople = (j['people'] as List).map((e) => Person.fromJson(e)).toList();
         final loadedPending = ((j['pending'] ?? []) as List).map((e) => Pending.fromJson(e)).toList();
         final p = j['prefs'];
+        final loadedBanks = _parseCustomBanks(j['customBanks']).where(isValidCustomBank).toList();
         people.addAll(loadedPeople);
         pending.addAll(loadedPending);
         if (p is Map) prefs.addAll(p.cast<String, dynamic>());
+        customBanks.addAll(loadedBanks);
       } catch (_) {
         await _backup('bak'); // keep the unreadable file
       }
     }
     _sort();
+    _applyCustomBanks();
     if (people.isNotEmpty && prefs['lastExport'] == null && prefs['dirtySince'] == null) {
       // Records from before the reminder existed: the 14 days start now (and are saved, so they are not restarted).
       _markDirty();
@@ -222,6 +294,7 @@ class Store extends ChangeNotifier {
       'people': people.map((p) => p.toJson()).toList(),
       'pending': pending.map((p) => p.toJson()).toList(),
       'prefs': prefs,
+      'customBanks': customBanks.map((d) => d.toJson()).toList(),
     });
     final job = _queue.then((_) async {
       final tmp = File('${_file.path}.tmp');
@@ -286,11 +359,29 @@ class Store extends ChangeNotifier {
   }
 
   // ---------- export / import file format ----------
-  static String exportJson(List<Person> ps) => jsonEncode({
+  static String exportJson(List<Person> ps, {List<CustomBankDef> customBanks = const []}) => jsonEncode({
         'app': 'sijil',
-        'version': 1,
+        'version': customBanks.isEmpty ? 1 : 2,
         'people': ps.map((p) => p.toJson(shared: true)).toList(),
+        if (customBanks.isNotEmpty) 'customBanks': customBanks.map((d) => d.toJson(shared: true)).toList(),
       });
+
+  /// The export file for these records, with the definitions of the custom banks they use.
+  String exportFor(List<Person> ps) => exportJson(ps, customBanks: neededCustomBanks(ps, customBanks));
+
+  /// Reads a list of bank definitions without ever throwing; junk entries are skipped.
+  static List<CustomBankDef> _parseCustomBanks(Object? raw) {
+    if (raw is! List) return [];
+    final out = <CustomBankDef>[];
+    for (final e in raw.take(200)) {
+      if (e is Map) {
+        try {
+          out.add(CustomBankDef.fromJson(e.cast<String, dynamic>()));
+        } catch (_) {}
+      }
+    }
+    return out;
+  }
 
   static const kMaxImport = 5000;
 
@@ -308,17 +399,22 @@ class Store extends ChangeNotifier {
     return p;
   }
 
-  static List<Person>? parseExport(String text) {
+  static List<Person>? parseExport(String text) => parseExportFull(text)?.people;
+
+  /// Reads an export file: the records and the custom banks they use (the banks are not checked against
+  /// this phone yet; planBankImport does that).
+  static ParsedExport? parseExportFull(String text) {
     try {
       final j = jsonDecode(text) as Map<String, dynamic>;
       if (j['app'] != 'sijil') return null;
       final list = j['people'] as List;
       if (list.length > kMaxImport) return null;
-      return list
+      final people = list
           .map((e) => Person.fromJson(e as Map<String, dynamic>))
           .map(_sanitize)
           .where((p) => p.name.isNotEmpty && p.accounts.isNotEmpty)
           .toList();
+      return ParsedExport(people, _parseCustomBanks(j['customBanks']));
     } catch (_) {
       return null;
     }

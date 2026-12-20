@@ -2,6 +2,7 @@
 Format: [version+build] - date. Keep one entry per release; the build number always increases.
 
 ## [Unreleased]
+- Added: custom banks (Other tab). Add a bank or wallet with its own BBAN format; you must confirm it against a real BBAN. They are labelled "مخصص", travel inside export files and arrive unverified. data.json is now schema version 3.
 - Added: duplicate finder in the Other tab. It groups records that share an account or a name, lets you pick the record to keep, merges the accounts, and offers undo; "not the same person" hides a group.
 - Added: backup reminder. The Other tab shows when you last saved a full backup, and a banner appears after 14 days of unsaved changes ("later" snoozes it for 7 days).
 - Changed: the letter in the bank badges is centred by its real shape and sized to fit, the same on every phone.

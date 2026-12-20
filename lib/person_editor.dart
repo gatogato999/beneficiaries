@@ -76,7 +76,7 @@ class _PersonEditorState extends State<PersonEditor> {
                       label: const Text('البنك / المحفظة'),
                       leadingIcon: BankBadge(bankId: r.bankId, name: bankById(r.bankId)?.name ?? r.bankId, size: 24),
                       dropdownMenuEntries: [
-                        for (final b in banks)
+                        for (final b in allBanks())
                           DropdownMenuEntry(
                             value: b.id,
                             label: b.label,

@@ -3,7 +3,12 @@
 class Bank {
   final String id, name, sub, prefix, suffix;
   final int width;
-  const Bank(this.id, this.name, this.sub, this.prefix, this.width, this.suffix);
+
+  /// True for banks added by the user (or imported). [verified] is false until the user confirms the format
+  /// against a real BBAN; built-in banks are always verified.
+  final bool custom, verified;
+  const Bank(this.id, this.name, this.sub, this.prefix, this.width, this.suffix,
+      {this.custom = false, this.verified = true});
 
   String get label => sub.isEmpty ? name : '$name ($sub)';
   String get pattern => '$prefix${'X' * width}$suffix';
@@ -37,8 +42,19 @@ const banks = <Bank>[
   Bank('mal', 'بنك المال المتحد', '', '170', 6, '00001'),
 ];
 
+List<Bank> _custom = const [];
+
+/// The banks added by the user. Set by the store; the built-in list above never changes.
+void setCustomBanks(List<Bank> list) => _custom = List.unmodifiable(list);
+
+/// The built-in banks followed by the custom ones.
+List<Bank> allBanks() => [...banks, ..._custom];
+
 Bank? bankById(String id) {
   for (final b in banks) {
+    if (b.id == id) return b;
+  }
+  for (final b in _custom) {
     if (b.id == id) return b;
   }
   return null;
